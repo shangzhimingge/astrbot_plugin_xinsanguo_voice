@@ -158,6 +158,8 @@ astrbot_plugin_xinsanguo_voice/
 
 ## 版本历史
 
+- **v1.1.0** - 支持按群启用黑名单和白名单模式；统计命令仅显示名单数量，不再输出群号。
+
 - **v1.0.1** - 可视化配置
   - 添加 `_conf_schema.json` 支持 WebUI 配置
   - LLM 唤醒词列表可配置

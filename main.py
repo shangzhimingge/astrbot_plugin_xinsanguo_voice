@@ -359,7 +359,7 @@ class SanGuoMeme(Star):
 
 ⚙️ 分群及设置：
 • 分群模式: {self.group_control_mode}
-• 群组列表: {', '.join(self.group_list) if self.group_list else '无'}
+• 群组名单数: {len(self.group_list)}
 • 仅群聊触发: {'是' if self.enable_group_only else '否'}
 • 私聊 LLM 模式: {self.private_chat_llm_mode}
 • 唤醒词前缀: {self.wake_word_prefix}
