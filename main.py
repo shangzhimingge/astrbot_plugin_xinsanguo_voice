@@ -47,6 +47,8 @@ DEFAULT_LLM_PATTERNS = [
     r'吗$',
 ]
 
+SENT_AUDIO_PATHS_EXTRA_KEY = "astrbot_plugin_xinsanguo_voice.sent_audio_paths"
+
 @register("astrbot_plugin_xinsanguo_voice", "落日七号、复读机长", "新三国自动玩梗语音插件 - 识别聊天中的新三国经典台词关键词，自动发送对应语音", "1.2.0", "https://github.com/luori7hao/astrbot_plugin_xinsanguo_voice")
 class SanGuoMeme(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
@@ -123,9 +125,45 @@ class SanGuoMeme(Star):
         return True
 
     def _select_audios(self, matched_audios: list[dict]) -> list[dict]:
-        if self.random_select and matched_audios:
-            return [random.choice(matched_audios)]
-        return matched_audios
+        unique_audios = []
+        seen_paths = set()
+        for audio_info in matched_audios:
+            path_key = self._audio_path_key(audio_info["path"])
+            if path_key not in seen_paths:
+                seen_paths.add(path_key)
+                unique_audios.append(audio_info)
+
+        if self.random_select and unique_audios:
+            return [random.choice(unique_audios)]
+        return unique_audios
+
+    def _audio_path_key(self, audio_path: str) -> str:
+        return os.path.normcase(os.path.abspath(audio_path))
+
+    def _get_sent_audio_paths(self, event: AstrMessageEvent) -> set[str]:
+        paths = event.get_extra(SENT_AUDIO_PATHS_EXTRA_KEY, [])
+        if not isinstance(paths, (list, tuple, set)):
+            return set()
+        return {str(path) for path in paths}
+
+    def _remember_sent_audio(self, event: AstrMessageEvent, audio_path: str) -> None:
+        paths = self._get_sent_audio_paths(event)
+        paths.add(self._audio_path_key(audio_path))
+        event.set_extra(SENT_AUDIO_PATHS_EXTRA_KEY, sorted(paths))
+
+    def _exclude_sent_audios(
+        self,
+        matched_audios: list[dict],
+        event: AstrMessageEvent,
+    ) -> list[dict]:
+        sent_paths = self._get_sent_audio_paths(event)
+        available_audios = []
+        for audio_info in matched_audios:
+            path_key = self._audio_path_key(audio_info["path"])
+            if path_key not in sent_paths:
+                sent_paths.add(path_key)
+                available_audios.append(audio_info)
+        return available_audios
 
     def _init_rules_file(self):
         """初始化规则文件：如果持久化目录中没有，则从插件目录复制"""
@@ -296,6 +334,7 @@ class SanGuoMeme(Star):
                 yield event.chain_result([
                     Comp.Record(file=audio_path, url=audio_path)
                 ])
+                self._remember_sent_audio(event, audio_path)
             except Exception as e:
                 self.logger.error(f"[新三国语音] 发送语音失败: {e}")
                 continue
@@ -326,18 +365,13 @@ class SanGuoMeme(Star):
             yield "没有找到与该关键词匹配且可用的语音。请告知用户未找到对应音频。"
             return
 
-        # 消息关键词处理已经发送过同一条语音时，避免函数工具重复播放。
-        already_triggered = {
-            match["keyword"] for match in self._match_keywords(event.message_str)
-        }
-        audios_to_send = [
-            match
-            for match in self._select_audios(matches)
-            if match["keyword"] not in already_triggered
-        ]
+        # 按当前事件实际提交过的音频路径去重，避免随机选择漏掉其他候选。
+        audios_to_send = self._select_audios(
+            self._exclude_sent_audios(matches, event)
+        )
         if not audios_to_send:
-            self.logger.debug("自动关键词处理已发送匹配语音，跳过重复的函数调用。")
-            yield "对应语音已由关键词自动触发并发送。"
+            self.logger.debug("当前事件已提交过匹配语音，跳过重复的函数调用。")
+            yield "当前事件中的对应语音已发送。"
             return
 
         sent_keywords = []
@@ -347,6 +381,7 @@ class SanGuoMeme(Star):
                     Comp.Record(file=audio_info["path"], url=audio_info["path"])
                 ])
                 self.trigger_count += 1
+                self._remember_sent_audio(event, audio_info["path"])
                 sent_keywords.append(audio_info["keyword"])
             except Exception as e:
                 self.logger.error(f"LLM 语音工具发送语音失败: {e}")
