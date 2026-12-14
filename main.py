@@ -89,15 +89,15 @@ class SanGuoMeme(Star):
         self.random_select = self.config.get("random_select", True)
         self.private_chat_llm_mode = self.config.get("private_chat_llm_mode", "smart")
         
-        # 分群管理设置。异常配置降级为无限制，避免初始化或消息处理失败。
+        # 分群配置异常时默认拦截群聊，避免意外放开触发。
         group_control_mode = self.config.get("group_control_mode", "none")
         if not isinstance(group_control_mode, str) or group_control_mode not in {
             "none",
             "blacklist",
             "whitelist",
         }:
-            self.logger.warning("无效的分群管理模式，已回退到 none。")
-            group_control_mode = "none"
+            self.logger.warning("无效的分群管理模式，已回退到 whitelist。")
+            group_control_mode = "whitelist"
         self.group_control_mode = group_control_mode
 
         raw_group_list = self.config.get("group_list", [])
