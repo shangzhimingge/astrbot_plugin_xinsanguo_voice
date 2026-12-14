@@ -311,7 +311,7 @@ class SanGuoMeme(Star):
         # 检查是否是插件自己的指令
         if message.startswith("/sanguo"):
             return
-            
+
         if not self._is_event_allowed(event):
             return
 
